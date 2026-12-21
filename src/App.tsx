@@ -47,6 +47,7 @@ export function App() {
   const [foodFilter, setFoodFilter] = useState<FoodSource | 'all'>('all');
   const [speciesFilter, setSpeciesFilter] = useState<SpeciesGroup | 'all'>('all');
   const [spottedSpeciesIds, setSpottedSpeciesIds] = useState<string[]>([]);
+  const [mapLayer, setMapLayer] = useState<'topo' | 'sat' | 'relief'>('topo');
   const [log, setLog] = useState<string[]>([
     'Welcome to Bay Area Hike Sim! Pack your bag, check the weather, and hit Alamere Falls or Mission Peak.',
   ]);
@@ -512,6 +513,36 @@ export function App() {
                 Mushrooms foraged this trip: {foragedIds.length}
               </p>
             </div>
+
+            {trail.id === 'mission-peak' && (
+              <div className="card">
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+                  <h3 style={{ margin: 0 }}>Mission Peak Map</h3>
+                  <div className="row" style={{ gap: 4 }}>
+                    {(['topo', 'sat', 'relief'] as const).map((layer) => (
+                      <button
+                        key={layer}
+                        className={`btn ${mapLayer === layer ? 'btn-primary' : ''}`}
+                        style={{ padding: '4px 8px', fontSize: '0.74rem' }}
+                        onClick={() => setMapLayer(layer)}
+                      >
+                        {layer === 'topo' ? 'Topo' : layer === 'sat' ? 'Satellite' : 'Relief'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)', height: 260, background: '#0c130f' }}>
+                  <img
+                    src={`/maps/mission-peak-${mapLayer}.png`}
+                    alt={`Mission Peak ${mapLayer} terrain map`}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 46%' }}
+                  />
+                </div>
+                <p className="muted" style={{ marginTop: 6, marginBottom: 0 }}>
+                  {waypoint.name} • mi {waypoint.mile} • {waypoint.elevationFt} ft ({waypoint.terrain})
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
