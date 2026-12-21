@@ -18,6 +18,7 @@ import {
 import { GEAR_CATALOG } from './data/gear';
 import { FOOD_CATALOG } from './data/food';
 import { MUSHROOM_CATALOG, TRAILS_DATA } from './data/trails';
+import { MISSION_PEAK_SPECIES, type SpeciesGroup } from './data/missionPeakSpecies';
 import type {
   FoodSource,
   GearEra,
@@ -25,7 +26,7 @@ import type {
   WeatherState,
 } from './types/game';
 
-type Tab = 'trail' | 'pack' | 'gear' | 'food';
+type Tab = 'trail' | 'pack' | 'gear' | 'food' | 'guide';
 
 const INITIAL_WEATHER_POOL: WeatherState[] = [
   { condition: 'Clear', tempF: 64, windMph: 8, windDir: 'NW', rainIntensity: 0, visibilityMi: 20 },
@@ -44,6 +45,8 @@ export function App() {
   const [weather, setWeather] = useState<WeatherState>(INITIAL_WEATHER_POOL[1]);
   const [eraFilter, setEraFilter] = useState<GearEra | 'all'>('all');
   const [foodFilter, setFoodFilter] = useState<FoodSource | 'all'>('all');
+  const [speciesFilter, setSpeciesFilter] = useState<SpeciesGroup | 'all'>('all');
+  const [spottedSpeciesIds, setSpottedSpeciesIds] = useState<string[]>([]);
   const [log, setLog] = useState<string[]>([
     'Welcome to Bay Area Hike Sim! Pack your bag, check the weather, and hit Alamere Falls or Mission Peak.',
   ]);
@@ -170,6 +173,39 @@ export function App() {
   }
 
   function handleForage() {
+    if (trail.id === 'mission-peak') {
+      const zoneId = waypoint.id as (typeof MISSION_PEAK_SPECIES)[number]['zones'][number];
+      const candidates = MISSION_PEAK_SPECIES.filter((s) => s.zones.includes(zoneId));
+      if (!candidates.length) {
+        addLog('Nothing spotted right here. Keep hiking!');
+        return;
+      }
+      const totalObs = candidates.reduce((sum, s) => sum + s.observations, 0);
+      let roll = Math.random() * totalObs;
+      let pick = candidates[0];
+      for (const s of candidates) {
+        roll -= s.observations;
+        if (roll <= 0) {
+          pick = s;
+          break;
+        }
+      }
+      const isNew = !spottedSpeciesIds.includes(pick.id);
+      if (isNew) setSpottedSpeciesIds((prev) => [...prev, pick.id]);
+      if (pick.group === 'fungi' && pick.edible) {
+        setForagedIds((prev) => [...prev, pick.id]);
+      }
+      if (pick.hazard) {
+        addLog(`Spotted ${pick.commonName} (${pick.scientificName}) — ${pick.notes}`);
+      } else {
+        setCash((c) => c + pick.value);
+        addLog(
+          `${isNew ? 'NEW! ' : ''}${pick.group === 'fungi' && pick.edible ? 'Foraged' : 'Observed'} ${pick.commonName} (${pick.scientificName}, ${pick.observations} obs) — +$${pick.value}!`
+        );
+      }
+      return;
+    }
+
     if (!waypoint.mushroomSpawns.length) {
       addLog('No mushrooms spotted at this exposed rocky spot.');
       return;
@@ -343,6 +379,9 @@ export function App() {
         </button>
         <button className={`tab-btn ${tab === 'food' ? 'active' : ''}`} onClick={() => setTab('food')}>
           <Utensils size={16} /> Food Prep
+        </button>
+        <button className={`tab-btn ${tab === 'guide' ? 'active' : ''}`} onClick={() => setTab('guide')}>
+          <Sparkles size={16} /> Field Guide ({spottedSpeciesIds.length}/{MISSION_PEAK_SPECIES.length})
         </button>
       </nav>
 
@@ -624,6 +663,50 @@ export function App() {
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'guide' && (
+        <div className="card">
+          <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+            <h2><Sparkles size={18} /> Mission Peak Field Guide ({spottedSpeciesIds.length}/{MISSION_PEAK_SPECIES.length} Spotted)</h2>
+            <div className="row">
+              {(['all', 'fungi', 'lichen', 'bird', 'mammal', 'reptile', 'insect', 'plant'] as const).map((grp) => (
+                <button
+                  key={grp}
+                  className={`btn ${speciesFilter === grp ? 'btn-primary' : ''}`}
+                  onClick={() => setSpeciesFilter(grp)}
+                >
+                  {grp === 'all' ? 'All (72)' : grp.charAt(0).toUpperCase() + grp.slice(1)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="item-grid">
+            {MISSION_PEAK_SPECIES.filter((s) => speciesFilter === 'all' || s.group === speciesFilter).map((s) => {
+              const found = spottedSpeciesIds.includes(s.id);
+              return (
+                <div key={s.id} className="item-card" style={{ opacity: found ? 1 : 0.82 }}>
+                  <div>
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      <span className="badge">{s.group}</span>
+                      <span className="badge sky">{s.observations} obs</span>
+                    </div>
+                    <h3 style={{ marginTop: 8 }}>{s.commonName}</h3>
+                    <div className="muted" style={{ fontStyle: 'italic' }}>{s.scientificName}</div>
+                    <p className="muted">{s.notes}</p>
+                    <div className="row">
+                      {found && <span className="badge green">Spotted!</span>}
+                      {s.edible && <span className="badge green">Edible</span>}
+                      {s.hazard && <span className="badge red">Hazard</span>}
+                      <span className="badge">Zones: {s.zones.join(', ')}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
