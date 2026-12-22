@@ -533,7 +533,7 @@ export function App() {
                 </div>
                 <div style={{ borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)', height: 260, background: '#0c130f' }}>
                   <img
-                    src={`/maps/mission-peak-${mapLayer}.png`}
+                    src={`${import.meta.env.BASE_URL}maps/mission-peak-${mapLayer}.png`}
                     alt={`Mission Peak ${mapLayer} terrain map`}
                     style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center 46%' }}
                   />
