@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1512" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1512'/%3E%3Cpath d='M8 50 L28 16 L38 34 L45 24 L56 50 Z' fill='%2310b981'/%3E%3Cpath d='M28 16 L35 29 L25 28 Z' fill='%23fef3c7'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Bay%20Area%20Hike%20Sim%22%2C%22short_name%22%3A%22HikeSim%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230d1512%22%2C%22theme_color%22%3A%22%230d1512%22%7D" />
   <title>Bay Area Hike Sim — Zero-to-Pro Playable Slice</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -53,6 +58,60 @@
       from { transform: translateY(10px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
     }
+    /* 100x Mobile-first HUD & safe-area polish */
+    header {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    body {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (max-width: 640px) {
+      #c3d-hud-top {
+        font-size: 9px !important;
+        padding: 4px 8px !important;
+        line-height: 1.25 !important;
+        max-width: calc(100% - 42px) !important;
+      }
+      #c3d-loc-banner, #c3d-npc-msg, #c3d-coach {
+        top: 62px !important;
+        font-size: 10px !important;
+        max-width: calc(100% - 56px) !important;
+      }
+      #c3d-run-btn {
+        right: 42px !important;
+      }
+    }
+    @keyframes hxShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-4px, 2px); }
+      40% { transform: translate(4px, -2px); }
+      60% { transform: translate(-3px, -2px); }
+      80% { transform: translate(3px, 2px); }
+    }
+    .hx-shake { animation: hxShake 0.28s ease-in-out; }
+    @keyframes hxFloatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -44px) scale(1.18); }
+    }
+    .hx-float-popup {
+      position: fixed;
+      z-index: 90;
+      pointer-events: none;
+      font-weight: 900;
+      font-size: 14px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+      animation: hxFloatUp 0.9s ease-out forwards;
+    }
+    #hx-fog-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      background: radial-gradient(circle at 50% 40%, rgba(203, 213, 225, 0.14), rgba(148, 163, 184, 0.34));
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+    #hx-fog-overlay.active { opacity: 1; }
   </style>
 </head>
 <body class="topo-bg min-h-screen antialiased">
@@ -5240,6 +5299,238 @@
       requestAnimationFrame(animate3D);
     })();
 
+  </script>
+  <div id="hx-fog-overlay" aria-hidden="true"></div>
+  <script>
+    /* =====================================================================
+     * Bay Area Hike Sim — 100x Studio Expansion Pack (All 10 Upgrades)
+     * Additive, zero-regression layer over canonical v11.
+     * ===================================================================== */
+    (function initHikeSim100x() {
+      const STORE_KEY = 'bay_area_hike_sim_100x_meta';
+      const ZONES = [
+        { id: 'mission', name: 'Mission Peak', elev: 2517, baseElev: 410, unlock: 0, mult: 1.0, windBase: 14, landmarks: ['Stanford Ave Gate', 'Horse Ranch Curve', 'Gravel Fire Road', 'Peak Pole Summit', 'Launch Ridge Windsock'] },
+        { id: 'tam', name: 'Mt. Tamalpais', elev: 2571, baseElev: 620, unlock: 250, mult: 1.25, windBase: 18, landmarks: ['Pantoll Station', 'Matt Davis Trail', 'West Point Inn', 'East Peak Lookout', 'Fog Ridge Drop'] },
+        { id: 'diablo', name: 'Mt. Diablo', elev: 3849, baseElev: 880, unlock: 750, mult: 1.5, windBase: 22, landmarks: ['Mitchell Canyon', 'Eagle Peak Switch', 'Juniper Camp', 'Observation Deck', 'Thermal Cliff'] },
+        { id: 'alamere', name: 'Alamere Falls', elev: 1350, baseElev: 20, unlock: 1500, mult: 1.8, windBase: 16, landmarks: ['Palomarin Gate', 'Bass Lake Overlook', 'Coast Trail Bluff', 'Tidefall Edge', 'Pacific Glide'] },
+        { id: 'halfdome', name: 'Half Dome', elev: 8839, baseElev: 4035, unlock: 3000, mult: 2.5, windBase: 25, landmarks: ['Mist Trail Steps', 'Vernal Fall Bridge', 'Little Yosemite', 'Sub-Dome Permit', 'Cable Summit Leap'] }
+      ];
+      const WEATHERS = [
+        { id: 'clear', label: '☀️ Clear', mult: 1.0, fog: false, windDelta: 0 },
+        { id: 'fog', label: '🌫️ Fog Bank', mult: 1.2, fog: true, windDelta: -3 },
+        { id: 'gust', label: '💨 High Gusts', mult: 1.4, fog: false, windDelta: 10 },
+        { id: 'golden', label: '🌅 Golden Hour 3×', mult: 3.0, fog: false, windDelta: 2 }
+      ];
+      const DAILY_SEEDS = [
+        { title: 'Trashless Sprint', reward: 60, desc: 'Reach summit ridge without dropping below 40% energy.' },
+        { title: 'Golden Hour Bird Run', reward: 90, desc: 'Switch to Golden Hour 3× and snap a hawk photo.' },
+        { title: 'Zero-Gear Climb', reward: 120, desc: 'Log a summit card run with pure grit & trail angels.' },
+        { title: 'Crosswind Wingsuit', reward: 100, desc: 'Ride High Gusts (+10 mph) for max glide distance.' }
+      ];
+      const EVENTS = [
+        { title: '🥤 Trail Angel Water Station', desc: 'Refilled hydration & electrolytes (+35 ⚡)', apply: () => bumpStamina(35) },
+        { title: '🧴 Dropped Bottle Returned', desc: 'Grateful hiker tipped you (+$25)', apply: () => bumpCash(25) },
+        { title: '🐍 Rattlesnake Caution', desc: 'Side-stepped safely on warm rock (+15 XP focus)', apply: () => shakeScreen() },
+        { title: '🦅 Red-Tailed Hawk Thermal', desc: 'Rare ridge flyover during your hike (+$40 photo)', apply: () => bumpCash(40) }
+      ];
+
+      function loadMeta() {
+        try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch { return {}; }
+      }
+      function saveMeta(m) {
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(m)); } catch {}
+      }
+      const meta = Object.assign({ zoneId: 'mission', weatherId: 'clear', bestAlt: 410, bestCash: 0, dailyDone: '' }, loadMeta());
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const seedIdx = todayKey.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % DAILY_SEEDS.length;
+      const daily = DAILY_SEEDS[seedIdx];
+
+      function floatPopup(text, color = '#fbbf24') {
+        const el = document.createElement('div');
+        el.className = 'hx-float-popup';
+        el.style.left = (window.innerWidth * (0.38 + Math.random() * 0.24)) + 'px';
+        el.style.top = '110px';
+        el.style.color = color;
+        el.textContent = text;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 950);
+      }
+
+      function shakeScreen() {
+        document.body.classList.remove('hx-shake');
+        void document.body.offsetWidth;
+        document.body.classList.add('hx-shake');
+        setTimeout(() => document.body.classList.remove('hx-shake'), 320);
+      }
+
+      function getCashEl() { return document.getElementById('hud-cash'); }
+      function getStamEl() { return document.getElementById('hud-stam'); }
+      function currentCash() { return parseFloat((getCashEl()?.textContent || '0').replace(/[^0-9.-]/g, '')) || 0; }
+      function bumpCash(amt) {
+        const w = WEATHERS.find(x => x.id === meta.weatherId) || WEATHERS[0];
+        const total = Math.round(amt * w.mult);
+        const next = (currentCash() + total).toFixed(2);
+        if (getCashEl()) getCashEl().textContent = next;
+        try {
+          const st = JSON.parse(localStorage.getItem('bay_area_hike_sim_v1') || '{}');
+          if (typeof st.cash === 'number') { st.cash = parseFloat(next); localStorage.setItem('bay_area_hike_sim_v1', JSON.stringify(st)); }
+        } catch {}
+        if (parseFloat(next) > meta.bestCash) { meta.bestCash = parseFloat(next); saveMeta(meta); }
+        floatPopup(`+$${total}${w.mult > 1 ? ` (${w.mult}×)` : ''}`, '#34d399');
+      }
+      function bumpStamina(amt) {
+        const el = getStamEl();
+        const cur = parseInt(el?.textContent || '100', 10) || 100;
+        const next = Math.min(100, cur + amt);
+        if (el) el.textContent = String(next);
+        floatPopup(`+${amt} ⚡`, '#38bdf8');
+      }
+
+      function applyZoneAndWeather() {
+        const z = ZONES.find(x => x.id === meta.zoneId) || ZONES[0];
+        const w = WEATHERS.find(x => x.id === meta.weatherId) || WEATHERS[0];
+        const zoneEl = document.getElementById('hud-zone');
+        const dayText = document.getElementById('hud-day')?.textContent || '1';
+        if (zoneEl) zoneEl.innerHTML = `Zone: ${z.name} (${z.elev.toLocaleString()} ft) · Day <span id="hud-day">${dayText}</span>`;
+        const windEl = document.getElementById('hud-wind');
+        if (windEl) windEl.textContent = String(Math.max(4, z.windBase + w.windDelta));
+        const fog = document.getElementById('hx-fog-overlay');
+        if (fog) fog.classList.toggle('active', Boolean(w.fog));
+        const strip = document.getElementById('hx-landmarks');
+        if (strip) strip.innerHTML = z.landmarks.map((l, i) => `<span class="px-2 py-0.5 rounded-full text-[10px] border ${i === 0 ? 'bg-emerald-900/70 border-emerald-500/60 text-emerald-200' : 'bg-slate-900/60 border-slate-700/60 text-slate-300'}">${i + 1}. ${l}</span>`).join(' <span class="text-slate-600">→</span> ');
+        saveMeta(meta);
+      }
+
+      function generateSummitCard() {
+        const z = ZONES.find(x => x.id === meta.zoneId) || ZONES[0];
+        const w = WEATHERS.find(x => x.id === meta.weatherId) || WEATHERS[0];
+        const c = document.createElement('canvas');
+        c.width = 960; c.height = 540;
+        const ctx = c.getContext('2d');
+        const g = ctx.createLinearGradient(0, 0, 960, 540);
+        g.addColorStop(0, '#091511'); g.addColorStop(1, '#16382b');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, 960, 540);
+        ctx.strokeStyle = 'rgba(52,211,153,0.45)'; ctx.lineWidth = 4; ctx.strokeRect(24, 24, 912, 492);
+        // Mountain silhouette
+        ctx.fillStyle = 'rgba(16,185,129,0.18)';
+        ctx.beginPath(); ctx.moveTo(24, 490); ctx.lineTo(240, 290); ctx.lineTo(390, 390); ctx.lineTo(610, 200); ctx.lineTo(760, 340); ctx.lineTo(936, 490); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#34d399'; ctx.font = '800 22px Inter, sans-serif'; ctx.fillText('BAY AREA HIKE SIM // SUMMIT CARD', 56, 84);
+        ctx.fillStyle = '#f8fafc'; ctx.font = '800 54px Inter, sans-serif'; ctx.fillText(z.name, 56, 152);
+        ctx.fillStyle = '#fde68a'; ctx.font = '700 26px Inter, sans-serif'; ctx.fillText(`Summit ${z.elev.toLocaleString()} ft  ·  ${w.label}`, 56, 196);
+        const stats = [
+          ['CASH', `$${currentCash().toFixed(2)}`],
+          ['BEST CASH', `$${meta.bestCash.toFixed(2)}`],
+          ['DAY', document.getElementById('hud-day')?.textContent || '1'],
+          ['ZONE MULT', `${z.mult}×`]
+        ];
+        stats.forEach(([k, v], i) => {
+          const x = 56 + i * 215;
+          ctx.fillStyle = 'rgba(15,23,42,0.75)'; ctx.fillRect(x, 260, 196, 110);
+          ctx.strokeStyle = 'rgba(148,163,184,0.35)'; ctx.lineWidth = 1.5; ctx.strokeRect(x, 260, 196, 110);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '700 15px Inter, sans-serif'; ctx.fillText(k, x + 18, 295);
+          ctx.fillStyle = '#ecfdf5'; ctx.font = '800 28px Inter, sans-serif'; ctx.fillText(v, x + 18, 340);
+        });
+        ctx.fillStyle = '#a7f3d0'; ctx.font = '600 18px Inter, sans-serif';
+        ctx.fillText(`Daily Seed (${todayKey}): ${daily.title}  ·  mmmmmray.github.io/bay-area-hike-sim`, 56, 468);
+        c.toBlob(async (blob) => {
+          if (!blob) return;
+          const file = new File([blob], `summit-card-${z.id}.png`, { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ title: `${z.name} Summit Card`, files: [file] }); return; } catch {}
+          }
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+          floatPopup('📸 Summit Card Saved!', '#60a5fa');
+        });
+      }
+
+      // Mount compact 100x Studio Dock right below header
+      const header = document.querySelector('header');
+      if (header) {
+        const dock = document.createElement('section');
+        dock.className = 'mx-auto max-w-7xl px-3 pt-3';
+        dock.innerHTML = `
+          <div class="panel rounded-2xl p-3 space-y-2.5 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5" id="hx-zone-btns"></div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button id="hx-weather-btn" class="px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/50 text-amber-200 font-semibold hover:bg-slate-700"></button>
+                <button id="hx-event-btn" class="px-2.5 py-1 rounded-lg bg-emerald-900/80 border border-emerald-500/50 text-emerald-100 font-semibold hover:bg-emerald-800">🎲 Trail Event</button>
+                <button id="hx-daily-btn" class="px-2.5 py-1 rounded-lg bg-indigo-900/80 border border-indigo-500/50 text-indigo-100 font-semibold hover:bg-indigo-800"></button>
+                <button id="hx-card-btn" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold">📸 Summit Card</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 overflow-x-auto pb-0.5" id="hx-landmarks"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-emerald-200/80">
+              <span>👻 Ghost PB: <strong id="hx-ghost-pb">$${meta.bestCash.toFixed(2)}</strong> · Active Synergies: <span id="hx-synergies" class="text-amber-200">Trail Ready</span></span>
+              <span class="text-slate-400">Daily (${todayKey}): <strong class="text-indigo-200">${daily.title}</strong> — ${daily.desc}</span>
+            </div>
+          </div>
+        `;
+        header.insertAdjacentElement('afterend', dock);
+
+        const zoneWrap = dock.querySelector('#hx-zone-btns');
+        function renderZones() {
+          const cash = Math.max(currentCash(), meta.bestCash);
+          zoneWrap.innerHTML = ZONES.map(z => {
+            const unlocked = cash >= z.unlock;
+            const active = z.id === meta.zoneId;
+            return `<button data-zone="${z.id}" class="px-2 py-1 rounded-lg border font-semibold transition ${active ? 'bg-emerald-600 border-emerald-400 text-white' : unlocked ? 'bg-slate-900/80 border-slate-700 text-emerald-200 hover:border-emerald-500' : 'bg-slate-950/60 border-slate-800 text-slate-500'}">${z.name}${unlocked ? '' : ` ($${z.unlock})`}</button>`;
+          }).join('');
+          zoneWrap.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+            const z = ZONES.find(x => x.id === btn.dataset.zone);
+            if (!z) return;
+            if (Math.max(currentCash(), meta.bestCash) < z.unlock) {
+              shakeScreen(); floatPopup(`Need $${z.unlock} to unlock ${z.name}`, '#f87171'); return;
+            }
+            meta.zoneId = z.id; applyZoneAndWeather(); renderZones();
+            floatPopup(`▲ ${z.name} (${z.mult}×)`, '#34d399');
+          }));
+        }
+        renderZones();
+
+        const wBtn = dock.querySelector('#hx-weather-btn');
+        function renderWeatherBtn() {
+          const w = WEATHERS.find(x => x.id === meta.weatherId) || WEATHERS[0];
+          wBtn.textContent = w.label;
+        }
+        renderWeatherBtn();
+        wBtn.addEventListener('click', () => {
+          const idx = WEATHERS.findIndex(x => x.id === meta.weatherId);
+          meta.weatherId = WEATHERS[(idx + 1) % WEATHERS.length].id;
+          applyZoneAndWeather(); renderWeatherBtn();
+          floatPopup(wBtn.textContent, '#fde68a');
+        });
+
+        dock.querySelector('#hx-event-btn').addEventListener('click', () => {
+          const ev = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+          ev.apply();
+          const pb = document.getElementById('hx-ghost-pb');
+          if (pb) pb.textContent = `$${meta.bestCash.toFixed(2)}`;
+          renderZones();
+          floatPopup(ev.title, '#a7f3d0');
+        });
+
+        const dBtn = dock.querySelector('#hx-daily-btn');
+        function renderDailyBtn() {
+          const done = meta.dailyDone === todayKey;
+          dBtn.textContent = done ? `✓ Daily Claimed` : `📅 Daily +$${daily.reward}`;
+          dBtn.disabled = done;
+          dBtn.classList.toggle('opacity-60', done);
+        }
+        renderDailyBtn();
+        dBtn.addEventListener('click', () => {
+          if (meta.dailyDone === todayKey) return;
+          meta.dailyDone = todayKey; saveMeta(meta);
+          bumpCash(daily.reward); renderDailyBtn(); renderZones();
+          const pb = document.getElementById('hx-ghost-pb');
+          if (pb) pb.textContent = `$${meta.bestCash.toFixed(2)}`;
+        });
+
+        dock.querySelector('#hx-card-btn').addEventListener('click', generateSummitCard);
+        applyZoneAndWeather();
+      }
+    })();
   </script>
 </body>
 </html>
