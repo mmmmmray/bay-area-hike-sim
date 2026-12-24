@@ -5532,5 +5532,270 @@
       }
     })();
   </script>
+  <style id="hx-1000x-css">
+    #hx1k-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 38;
+      background: radial-gradient(circle at 50% 45%, rgba(0,0,0,0) 52%, rgba(14,165,233,0.16) 82%, rgba(2,132,199,0.28) 100%);
+      opacity: 0;
+      transition: opacity 0.16s ease;
+    }
+    #hx1k-dock {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      z-index: 65;
+      pointer-events: none;
+      display: flex;
+      justify-content: center;
+    }
+    #hx1k-bar {
+      pointer-events: auto;
+      max-width: 960px;
+      width: 100%;
+      background: rgba(9, 18, 14, 0.94);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 14px;
+      padding: 8px 10px;
+      color: #ecfdf5;
+      font-size: 11px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    #hx1k-bar button {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #hx1k-bar button.active {
+      background: #059669;
+      border-color: #6ee7b7;
+    }
+    #hx1k-hook {
+      position: fixed;
+      inset: 0;
+      z-index: 88;
+      background: radial-gradient(circle at 50% 35%, rgba(12,74,110,0.92), rgba(5,16,12,0.96));
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #hx1k-hook.open { display: flex; }
+  </style>
+  <div id="hx1k-vignette" aria-hidden="true"></div>
+  <div id="hx1k-hook" role="dialog" aria-label="Opening swoop">
+    <div style="max-width:440px;width:100%;background:#0b1813;border:1px solid rgba(52,211,153,.55);border-radius:18px;padding:18px;color:#ecfdf5;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.65);">
+      <div style="font-size:10px;letter-spacing:.14em;color:#6ee7b7;font-weight:800;text-transform:uppercase;">Mission Peak Ridge · 3s Swoop</div>
+      <h2 style="font-size:20px;font-weight:800;margin:6px 0;">Drop In & Pull Chute</h2>
+      <p style="font-size:12px;color:#cbd5e1;margin:0 0 12px;">Tap once to flare onto the <strong>H</strong> pad and launch your 90-second run.</p>
+      <div style="height:84px;border-radius:12px;background:linear-gradient(180deg,#0369a1,#0f172a 70%,#14532d);position:relative;overflow:hidden;border:1px solid rgba(148,163,184,.35);margin-bottom:12px;">
+        <div id="hx1k-swoop-dot" style="position:absolute;left:18px;top:14px;font-size:24px;transition:all .12s linear;">🦅</div>
+        <div style="position:absolute;right:14px;bottom:8px;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;background:#10b981;color:#052e16;">H PAD</div>
+      </div>
+      <button id="hx1k-chute-btn" style="padding:9px 18px;border-radius:10px;background:#10b981;color:#052e16;font-weight:800;border:none;cursor:pointer;">🪂 Pull Chute & Play</button>
+    </div>
+  </div>
+  <div id="hx1k-dock">
+    <div id="hx1k-bar" aria-label="1000x studio controls">
+      <span style="display:inline-flex;align-items:center;gap:5px;">
+        <svg id="hx1k-windsock" width="22" height="14" viewBox="0 0 22 14" aria-hidden="true">
+          <line x1="2" y1="13" x2="2" y2="2" stroke="#cbd5e1" stroke-width="2"/>
+          <polygon id="hx1k-sock-poly" points="2,3 18,5 18,9 2,10" fill="#f97316"/>
+        </svg>
+        <strong id="hx1k-status">90s · PROX 1× · 0 mph</strong>
+      </span>
+      <span id="hx1k-eco" style="color:#a7f3d0;">🐄 Ranch calm · 🦅 Hawk soaring</span>
+      <span style="display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;">
+        <button id="hx1k-btn-thermal" title="Ride ridge thermal lift">🌀 Thermal</button>
+        <button id="hx1k-btn-prox" title="Bank close to ridge to boost multiplier">⚡ Prox +</button>
+        <button id="hx1k-btn-dive" title="Hold for dive energy">▼ Dive</button>
+        <button id="hx1k-btn-flare" title="Flare / chute">▲ Flare</button>
+        <button id="hx1k-btn-audio" title="Layered procedural audio">🎧 Audio</button>
+        <button id="hx1k-btn-hook" title="Replay 3s opening swoop">🎬 Swoop</button>
+        <button id="hx1k-btn-upg" title="Upgrade Glide/Flare/Climb/Lens">⬆ Upg ($<span id="hx1k-upg-cost">50</span>)</button>
+      </span>
+      <span id="hx1k-fps" style="color:#94a3b8;font-family:monospace;">60 fps</span>
+    </div>
+  </div>
+  <script id="hx-1000x-js">
+    (function initHikeSim1000x() {
+      const KEY = 'bay_area_hike_sim_1000x';
+      const st = Object.assign({ upgLv: 1, pbProx: 1, bestRuns: 0, coins: 0 }, (() => {
+        try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
+      })());
+      const api = {
+        pitch: 0,
+        airspeed: 0,
+        proxMult: 1,
+        timer: 90,
+        audioOn: false,
+        inThermal: false,
+        ecoIdx: 0
+      };
+      window.HIKE_1000X = api;
+
+      const ecoNotes = [
+        '🐄 Ranch cows grazing · 🦅 Hawk soaring',
+        ' hikers waving near Horse Ranch · 🌬 Ridge lift',
+        '🌫 East Bay fog cresting · 🦅 Rare telephoto',
+        '☀️ Golden hour glint on Monument Peak fence'
+      ];
+      const vignette = document.getElementById('hx1k-vignette');
+      const statusEl = document.getElementById('hx1k-status');
+      const ecoEl = document.getElementById('hx1k-eco');
+      const sockPoly = document.getElementById('hx1k-sock-poly');
+      const fpsEl = document.getElementById('hx1k-fps');
+      const upgCostEl = document.getElementById('hx1k-upg-cost');
+      const btnDive = document.getElementById('hx1k-btn-dive');
+      const btnFlare = document.getElementById('hx1k-btn-flare');
+      const btnAudio = document.getElementById('hx1k-btn-audio');
+      const hook = document.getElementById('hx1k-hook');
+      const swoopDot = document.getElementById('hx1k-swoop-dot');
+
+      function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} }
+      function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} }
+      function updateUpgLabel() { if (upgCostEl) upgCostEl.textContent = String(50 * st.upgLv); }
+      updateUpgLabel();
+
+      // Procedural layered Web Audio (wind rush + chime + chute crack)
+      let actx = null, wGain = null, wFilt = null;
+      function ensureAudio() {
+        if (actx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        actx = new AC();
+        const buf = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        const src = actx.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        wFilt = actx.createBiquadFilter(); wFilt.type = 'bandpass'; wFilt.frequency.value = 300;
+        wGain = actx.createGain(); wGain.gain.value = 0;
+        src.connect(wFilt); wFilt.connect(wGain); wGain.connect(actx.destination);
+        src.start();
+      }
+      function chime(freq) {
+        if (!api.audioOn || !actx) return;
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = 'triangle'; o.frequency.value = freq;
+        g.gain.setValueAtTime(0.08, actx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.18);
+        o.connect(g); g.connect(actx.destination);
+        o.start(); o.stop(actx.currentTime + 0.2);
+      }
+
+      btnAudio.addEventListener('click', () => {
+        api.audioOn = !api.audioOn;
+        if (api.audioOn) { ensureAudio(); if (actx && actx.state === 'suspended') actx.resume(); chime(523.25); }
+        btnAudio.classList.toggle('active', api.audioOn);
+      });
+
+      document.getElementById('hx1k-btn-thermal').addEventListener('click', () => {
+        api.inThermal = true;
+        api.airspeed = Math.min(72, api.airspeed + 14);
+        chime(659.25); buzz(18);
+        setTimeout(() => { api.inThermal = false; }, 1600);
+      });
+
+      document.getElementById('hx1k-btn-prox').addEventListener('click', () => {
+        api.proxMult = api.proxMult < 2 ? 2 : api.proxMult < 5 ? 5 : api.proxMult < 10 ? 10 : 1;
+        if (api.proxMult > st.pbProx) { st.pbProx = api.proxMult; save(); }
+        chime(440 + api.proxMult * 40); buzz(14);
+      });
+
+      function setPitch(p) {
+        api.pitch = p;
+        btnDive.classList.toggle('active', p < 0);
+        btnFlare.classList.toggle('active', p > 0);
+      }
+      btnDive.addEventListener('pointerdown', () => setPitch(-1));
+      btnDive.addEventListener('pointerup', () => setPitch(0));
+      btnDive.addEventListener('pointerleave', () => { if (api.pitch < 0) setPitch(0); });
+      btnFlare.addEventListener('pointerdown', () => { setPitch(1); chime(392); buzz(12); });
+      btnFlare.addEventListener('pointerup', () => setPitch(0));
+      btnFlare.addEventListener('pointerleave', () => { if (api.pitch > 0) setPitch(0); });
+
+      document.getElementById('hx1k-btn-upg').addEventListener('click', () => {
+        const cost = 50 * st.upgLv;
+        const cashEl = document.getElementById('hud-cash');
+        const cash = parseFloat((cashEl?.textContent || '0').replace(/[^0-9.-]/g, '')) || 0;
+        if (cash >= cost && cashEl) {
+          cashEl.textContent = (cash - cost).toFixed(2);
+          st.upgLv += 1; save(); updateUpgLabel();
+          chime(880); buzz(22);
+        } else {
+          buzz([10, 40, 10]);
+        }
+      });
+
+      // Cinematic 3s opening swoop trigger
+      let swoopTimer = null;
+      document.getElementById('hx1k-btn-hook').addEventListener('click', () => {
+        hook.classList.add('open');
+        let p = 0;
+        if (swoopTimer) clearInterval(swoopTimer);
+        swoopTimer = setInterval(() => {
+          p = Math.min(1, p + 0.08);
+          swoopDot.style.left = (18 + p * 340) + 'px';
+          swoopDot.style.top = (14 + p * 44) + 'px';
+          if (p >= 1) clearInterval(swoopTimer);
+        }, 120);
+      });
+      document.getElementById('hx1k-chute-btn').addEventListener('click', () => {
+        if (swoopTimer) clearInterval(swoopTimer);
+        hook.classList.remove('open');
+        chime(587.33); buzz(20);
+      });
+
+      // Live tick: flight energy, windsock bend, ecosystem rotation, 90s timer
+      let tick = 0, lastFrame = performance.now(), frames = 0;
+      function raf(now) {
+        frames++;
+        if (now - lastFrame >= 1000) {
+          if (fpsEl) fpsEl.textContent = `${frames} fps`;
+          frames = 0; lastFrame = now;
+        }
+        requestAnimationFrame(raf);
+      }
+      requestAnimationFrame(raf);
+
+      setInterval(() => {
+        tick++;
+        const boost = 1 + (st.upgLv - 1) * 0.12;
+        const target = api.pitch < 0 ? 64 * boost : api.pitch > 0 ? 16 : (api.inThermal ? 48 : 30 * boost);
+        api.airspeed += (target - api.airspeed) * 0.18;
+        if (api.timer > 0) api.timer = Math.max(0, api.timer - 0.1);
+        else { api.timer = 90; st.bestRuns += 1; save(); }
+
+        const wind = parseFloat(document.getElementById('hud-wind')?.textContent || '14') || 14;
+        const sag = Math.max(3, 12 - wind * 0.32);
+        if (sockPoly) sockPoly.setAttribute('points', `2,3 18,${sag.toFixed(1)} 18,${(sag + 3.5).toFixed(1)} 2,10`);
+
+        if (statusEl) statusEl.textContent = `${Math.ceil(api.timer)}s · PROX ${api.proxMult}× · ${Math.round(api.airspeed)} mph · Lv${st.upgLv}`;
+        if (vignette) vignette.style.opacity = Math.min(1, Math.max(0, (api.airspeed - 24) / 48)).toFixed(2);
+        if (wGain && wFilt && actx) {
+          wGain.gain.setTargetAtTime(api.audioOn ? Math.min(0.2, 0.015 + api.airspeed / 400) : 0, actx.currentTime, 0.08);
+          wFilt.frequency.setTargetAtTime(220 + api.airspeed * 14, actx.currentTime, 0.08);
+        }
+        if (tick % 60 === 0 && ecoEl) {
+          api.ecoIdx = (api.ecoIdx + 1) % ecoNotes.length;
+          ecoEl.textContent = ecoNotes[api.ecoIdx];
+        }
+      }, 100);
+    })();
+  </script>
 </body>
 </html>
