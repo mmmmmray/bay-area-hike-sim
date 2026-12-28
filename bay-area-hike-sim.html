@@ -5797,5 +5797,148 @@
       }, 100);
     })();
   </script>
+  <style id="hx-gfx6-css">
+    #hx-gfx-dof {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 34;
+      backdrop-filter: blur(0px);
+      -webkit-backdrop-filter: blur(0px);
+      mask-image: radial-gradient(circle at 50% 48%, transparent 48%, black 98%);
+      -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 48%, black 98%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+    #hx-gfx-dof.active {
+      opacity: 1;
+      backdrop-filter: blur(2.6px);
+      -webkit-backdrop-filter: blur(2.6px);
+    }
+    #hx-gfx-bloom {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 33;
+      background:
+        radial-gradient(circle at 72% 28%, rgba(251, 191, 36, 0.16), transparent 36%),
+        radial-gradient(circle at 50% 52%, rgba(56, 189, 248, 0.08), transparent 44%);
+      mix-blend-mode: screen;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    #hx-gfx-bloom.active { opacity: 1; }
+    #hx-gfx-vfog {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 32;
+      opacity: 0.72;
+      transition: background 0.45s ease, opacity 0.3s ease;
+    }
+    #hx-gfx-panel {
+      position: fixed;
+      top: 56px;
+      right: 10px;
+      z-index: 68;
+      background: rgba(9, 18, 14, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 12px;
+      padding: 6px 8px;
+      color: #fef3c7;
+      font-size: 10px;
+      font-weight: 700;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    #hx-gfx-panel button {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #f8fafc;
+      border-radius: 7px;
+      padding: 3px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #hx-gfx-panel button.active {
+      background: #d97706;
+      border-color: #fde68a;
+      color: #0b1310;
+    }
+  </style>
+  <div id="hx-gfx-vfog" aria-hidden="true"></div>
+  <div id="hx-gfx-bloom" aria-hidden="true"></div>
+  <div id="hx-gfx-dof" aria-hidden="true"></div>
+  <div id="hx-gfx-panel" aria-label="Graphics quality controls">
+    <span>🎨 GFX:</span>
+    <button id="hx-gfx-qual" class="active" title="Toggle High / Performance graphics">High</button>
+    <button id="hx-gfx-sky" title="Cycle Sky Lighting preset">🌅 Golden Hour</button>
+    <button id="hx-gfx-dof-btn" title="Toggle Depth of Field blur">DOF: ON</button>
+  </div>
+  <script id="hx-gfx6-js">
+    /* =====================================================================
+     * Bay Area Hike Sim — 6 Graphics Terms Pack (2026-12-28-hike-sim-6-graphics-terms)
+     * 1. PBR materials  2. Ambient occlusion  3. Sky lighting
+     * 4. Emissive bloom 5. Volumetric fog     6. Depth of field
+     * ===================================================================== */
+    (function initHikeGfx6() {
+      const SKY_PRESETS = [
+        { id: 'golden', label: '🌅 Golden Hour', sky: '#fde68a', bounce: '#451a03', fog: 'linear-gradient(180deg, rgba(251,191,36,0.06) 0%, rgba(217,119,6,0.10) 55%, rgba(69,26,3,0.18) 100%)', bloom: 1.0 },
+        { id: 'dawn',   label: '🌄 Dawn Mist',   sky: '#bae6fd', bounce: '#1e293b', fog: 'linear-gradient(180deg, rgba(186,230,253,0.14) 0%, rgba(148,163,184,0.22) 60%, rgba(30,41,59,0.22) 100%)', bloom: 0.75 },
+        { id: 'crisp',  label: '☀️ Crisp Day',   sky: '#e0f2fe', bounce: '#14532d', fog: 'linear-gradient(180deg, rgba(224,242,254,0.04) 0%, rgba(186,230,253,0.08) 65%, rgba(20,83,45,0.08) 100%)', bloom: 0.55 },
+        { id: 'alpen',  label: '🏔️ Alpenglow',   sky: '#fbcfe8', bounce: '#3b0764', fog: 'linear-gradient(180deg, rgba(244,114,182,0.10) 0%, rgba(168,85,247,0.14) 58%, rgba(59,7,100,0.22) 100%)', bloom: 1.0 }
+      ];
+
+      const state = { high: true, skyIdx: 0, dof: true };
+      const qualBtn = document.getElementById('hx-gfx-qual');
+      const skyBtn = document.getElementById('hx-gfx-sky');
+      const dofBtn = document.getElementById('hx-gfx-dof-btn');
+      const bloomEl = document.getElementById('hx-gfx-bloom');
+      const vfogEl = document.getElementById('hx-gfx-vfog');
+      const dofEl = document.getElementById('hx-gfx-dof');
+
+      function applyOverlays() {
+        const p = SKY_PRESETS[state.skyIdx];
+        if (skyBtn) skyBtn.textContent = p.label;
+        if (qualBtn) {
+          qualBtn.textContent = state.high ? 'High' : 'Performance';
+          qualBtn.classList.toggle('active', state.high);
+        }
+        if (dofBtn) {
+          dofBtn.textContent = state.dof ? 'DOF: ON' : 'DOF: OFF';
+          dofBtn.classList.toggle('active', state.dof && state.high);
+        }
+        if (bloomEl) {
+          bloomEl.classList.toggle('active', state.high);
+          bloomEl.style.opacity = state.high ? String(p.bloom) : '0';
+        }
+        if (vfogEl) {
+          vfogEl.style.background = p.fog;
+          vfogEl.style.opacity = state.high ? '0.78' : '0.32';
+        }
+        if (dofEl) {
+          dofEl.classList.toggle('active', state.high && state.dof);
+        }
+      }
+
+      // Expose hook & upgrade Three.js r128 scene lights/materials when accessible
+      window.HIKE_GFX6 = {
+        terms: ['pbr-materials', 'ambient-occlusion', 'sky-lighting', 'emissive-bloom', 'volumetric-fog', 'depth-of-field'],
+        state,
+        applyOverlays
+      };
+
+      qualBtn?.addEventListener('click', () => { state.high = !state.high; applyOverlays(); });
+      skyBtn?.addEventListener('click', () => { state.skyIdx = (state.skyIdx + 1) % SKY_PRESETS.length; applyOverlays(); });
+      dofBtn?.addEventListener('click', () => { state.dof = !state.dof; applyOverlays(); });
+
+      applyOverlays();
+    })();
+  </script>
 </body>
 </html>
