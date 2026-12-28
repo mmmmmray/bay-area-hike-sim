@@ -2126,6 +2126,8 @@
       const camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.4, 780);
       const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
       mount.appendChild(renderer.domElement);
 
       function size3D() {
@@ -2153,6 +2155,26 @@
       );
       sunBall.position.set(0, 62, 220);
       scene.add(sunBall);
+
+      // Additive emissive bloom halo sprite on the sun
+      const glowC = document.createElement('canvas');
+      glowC.width = 128; glowC.height = 128;
+      const gctx = glowC.getContext('2d');
+      const gGrad = gctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+      gGrad.addColorStop(0, 'rgba(255, 240, 200, 0.9)');
+      gGrad.addColorStop(0.35, 'rgba(251, 191, 36, 0.35)');
+      gGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      gctx.fillStyle = gGrad;
+      gctx.fillRect(0, 0, 128, 128);
+      const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(glowC),
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        depthWrite: false
+      }));
+      sunGlow.position.copy(sunBall.position);
+      sunGlow.scale.set(165, 165, 1);
+      scene.add(sunGlow);
 
       // Secondary high haze sun behind summit for scenic hike up
       const backGlow = new THREE.Mesh(
@@ -2202,9 +2224,31 @@
       }
       tGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       tGeo.computeVertexNormals();
+      // Procedural PBR grain map for tactile dirt/grass/rock response
+      const pbrC = document.createElement('canvas');
+      pbrC.width = 128; pbrC.height = 128;
+      const pctx = pbrC.getContext('2d');
+      const pImg = pctx.createImageData(128, 128);
+      for (let i = 0; i < pImg.data.length; i += 4) {
+        const v = 135 + Math.floor(Math.random() * 90);
+        pImg.data[i] = v; pImg.data[i + 1] = v; pImg.data[i + 2] = v; pImg.data[i + 3] = 255;
+      }
+      pctx.putImageData(pImg, 0, 0);
+      const pbrTex = new THREE.CanvasTexture(pbrC);
+      pbrTex.wrapS = pbrTex.wrapT = THREE.RepeatWrapping;
+      pbrTex.repeat.set(16, 16);
+
       const terrainMesh = new THREE.Mesh(
         tGeo,
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0.02, flatShading: true })
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.9,
+          metalness: 0.04,
+          bumpMap: pbrTex,
+          bumpScale: 0.55,
+          roughnessMap: pbrTex,
+          flatShading: true
+        })
       );
       terrainMesh.rotation.x = -Math.PI / 2;
       terrainMesh.position.set(0, 0, -260);
