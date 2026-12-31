@@ -1,0 +1,86 @@
+name: QA Review Copy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bay-area-hike-sim.html"
+      - ".github/workflows/qa-review-copy.yml"
+  pull_request:
+    paths:
+      - "bay-area-hike-sim.html"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generate stripped QA review copy and asset-free diff
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, subprocess, sys
+
+          DATA_URI_RE = re.compile(r"data:([a-zA-Z0-9.+/-]+);base64,[A-Za-z0-9+/=]{128,}")
+
+          def strip_b64(text: str) -> tuple[str, int]:
+              count = 0
+              def repl(m):
+                  nonlocal count
+                  count += 1
+                  kb = round(len(m.group(0)) / 1024, 1)
+                  return f"data:{m.group(1)};base64,__STRIPPED_{kb}KB__"
+              return DATA_URI_RE.sub(repl, text), count
+
+          out_dir = pathlib.Path("qa-artifacts")
+          out_dir.mkdir(exist_ok=True)
+
+          src = pathlib.Path("bay-area-hike-sim.html")
+          if not src.exists():
+              print("bay-area-hike-sim.html not found", file=sys.stderr)
+              sys.exit(1)
+
+          curr_raw = src.read_text(encoding="utf-8", errors="replace")
+          curr_clean, n = strip_b64(curr_raw)
+          (out_dir / "bay-area-hike-sim-review.html").write_text(curr_clean, encoding="utf-8")
+
+          before_kb = round(len(curr_raw.encode("utf-8")) / 1024, 1)
+          after_kb = round(len(curr_clean.encode("utf-8")) / 1024, 1)
+          print(f"Stripped {n} base64 URI(s): {before_kb} KB -> {after_kb} KB")
+
+          # Try asset-free diff against HEAD~1
+          res = subprocess.run(
+              ["git", "show", "HEAD~1:bay-area-hike-sim.html"],
+              capture_output=True, text=True, errors="replace"
+          )
+          if res.returncode == 0:
+              prev_clean, _ = strip_b64(res.stdout)
+              prev_path = out_dir / "_prev.html"
+              prev_path.write_text(prev_clean, encoding="utf-8")
+              diff = subprocess.run(
+                  ["diff", "-u", str(prev_path), str(out_dir / "bay-area-hike-sim-review.html")],
+                  capture_output=True, text=True, errors="replace"
+              )
+              (out_dir / "bay-area-hike-sim-review.diff").write_text(diff.stdout, encoding="utf-8")
+              prev_path.unlink()
+              print(f"Generated asset-free diff: {len(diff.stdout)} bytes")
+          else:
+              print("No previous commit found for diff; skipped diff generation.")
+          PY
+
+      - name: Upload QA review artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-review-bundle
+          path: qa-artifacts/
+          retention-days: 14
